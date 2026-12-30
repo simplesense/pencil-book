@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pencil book</title>
+<meta name="claude:search" content="Pencil book is a drawing and handwriting app for iPad and Apple Pencil with three kinds of pages: Sketch for artwork with pencil, ink and brush, Doodle for markers, shapes and text labels, and Notes for handwritten notes on lined paper. You draw with pressure and tilt, move the page with a finger, and pages save themselves. A sketchbook, whiteboard doodle pad and notebook in one.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Caveat:wght@600&family=Instrument+Sans:wght@400;500;600&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the paper fills the screen; chrome is a thin top bar plus two floating pills (tools left, colour and size bottom). */
+:root{
+  --panel:#fbfbf9;
+  --panel-2:#eeefec;
+  --ink:#1c2024;
+  --muted:#666d75;
+  --line:#d3d6d8;
+  --accent:#f5b921;      /* pencil-barrel yellow */
+  --accent-ink:#231a00;
+  --danger:#c7372f;
+  --shadow:0 6px 24px rgba(20,24,30,.16),0 1px 2px rgba(20,24,30,.12);
+  --display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
+  --body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --panel:#23272c;--panel-2:#2f343a;--ink:#eef0f1;--muted:#a2a9b1;--line:#3d434a;
+    --accent:#f5b921;--accent-ink:#231a00;--danger:#ff7a70;
+    --shadow:0 6px 24px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.4);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --panel:#23272c;--panel-2:#2f343a;--ink:#eef0f1;--muted:#a2a9b1;--line:#3d434a;
+  --accent:#f5b921;--accent-ink:#231a00;--danger:#ff7a70;
+  --shadow:0 6px 24px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{
+  background:var(--panel-2);color:var(--ink);font:500 14px/1.3 var(--body);
+  overflow:hidden;overscroll-behavior:none;display:flex;flex-direction:column;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* top bar */
+.bar{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);z-index:5}
+.kinds{display:flex;background:var(--panel-2);border-radius:10px;padding:3px;gap:2px;flex:none}
+.kinds button{font:700 15px/1 var(--display);letter-spacing:.01em;padding:9px 14px;border-radius:8px;color:var(--muted)}
+.kinds button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.ib{display:inline-flex;align-items:center;gap:6px;height:38px;min-width:38px;padding:0 8px;border-radius:9px;justify-content:center}
+.ib:hover{background:var(--panel-2)}
+.ib:disabled{opacity:.35;cursor:default}
+.ib[aria-expanded="true"]{background:var(--panel-2)}
+#pageTitle{flex:1 1 80px;min-width:60px;border:0;background:transparent;font:500 15px var(--body);padding:8px 6px;border-radius:8px;-webkit-user-select:text;user-select:text;text-overflow:ellipsis}
+#pageTitle:focus{background:var(--panel-2);outline:none}
+#status{flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
+#status.bad{color:var(--danger)}
+.grow{flex:1}
+
+/* stage */
+.stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#fff}
+.stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;transform-origin:0 0}
+#live{pointer-events:none}
+#paper,#ink{pointer-events:none}
+#pad{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+#hint{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;color:#7b8087;pointer-events:none;max-width:min(420px,80%)}
+#hint b{display:block;font:700 26px/1.15 var(--display);color:#4a4f55;margin-bottom:8px;text-wrap:balance}
+#hint[hidden]{display:none}
+
+/* floating pills */
+.pill{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);z-index:3}
+#rail{left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;padding:6px}
+#rail button{width:52px;height:52px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:var(--muted)}
+#rail button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#dock{left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 12px;max-width:calc(100% - 24px);overflow-x:auto}
+.sw{display:flex;gap:6px;flex:none}
+.sw button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(0,0,0,.25);flex:none}
+.sw button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+#custom{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:50%;background:conic-gradient(#f33,#fc0,#3c6,#0bd,#64f,#f3a,#f33);flex:none;overflow:hidden;cursor:pointer}
+#custom::-webkit-color-swatch-wrapper{padding:0}#custom::-webkit-color-swatch{border:0;opacity:0}#custom::-moz-color-swatch{border:0;opacity:0}
+.sep{width:1px;align-self:stretch;background:var(--line);flex:none}
+.size{display:flex;align-items:center;gap:8px;flex:none}
+#dot{width:44px;height:36px;display:grid;place-items:center;flex:none}
+#dot i{display:block;border-radius:50%;background:var(--ink)}
+#size{width:130px;accent-color:var(--accent)}
+.chips{display:flex;gap:4px;flex:none}
+.chips button{padding:7px 10px;border-radius:8px;background:var(--panel-2);font-size:13px;white-space:nowrap}
+.chips button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#finger{flex:none;padding:7px 10px;border-radius:8px;background:var(--panel-2);font-size:13px;white-space:nowrap;display:flex;gap:6px;align-items:center}
+#finger svg{width:18px;height:18px}
+
+/* drawer + popovers */
+#drawer{position:absolute;left:0;top:0;bottom:0;width:min(320px,86%);background:var(--panel);border-right:1px solid var(--line);box-shadow:var(--shadow);z-index:6;display:flex;flex-direction:column;transform:translateX(-105%);transition:transform .18s ease;visibility:hidden}
+#drawer.open{transform:none;visibility:visible}
+@media (prefers-reduced-motion:reduce){#drawer{transition:none}}
+#drawer header{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 8px}
+#drawer h2{font:700 20px var(--display);margin:0}
+#newPage{display:flex;align-items:center;gap:6px;background:var(--accent);color:var(--accent-ink);padding:8px 12px;border-radius:9px;font-weight:600}
+#list{flex:1;overflow-y:auto;padding:6px 10px 14px;display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;border:1px solid transparent}
+.row[aria-current="true"]{border-color:var(--accent);background:var(--panel-2)}
+.row .open{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left}
+.row img,.row .ph{width:72px;height:52px;border-radius:6px;border:1px solid var(--line);object-fit:cover;background:#fff;flex:none}
+.row .t{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.row .d{display:block;color:var(--muted);font-size:12px}
+.row .del{color:var(--muted);padding:8px;border-radius:8px;font-size:12px;flex:none}
+.row .del.sure{background:var(--danger);color:#fff}
+.empty{color:var(--muted);padding:18px 8px}
+.pop{position:absolute;z-index:7;padding:12px;display:flex;flex-direction:column;gap:10px}
+.pop[hidden]{display:none}
+.pop h3{margin:0;font:600 12px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+#paperPop{right:12px;top:8px;width:250px}
+#labelPop{left:50%;top:8px;transform:translateX(-50%);width:min(420px,calc(100% - 24px))}
+#labelText{width:100%;min-height:64px;resize:vertical;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);padding:9px 10px;font-size:16px;-webkit-user-select:text;user-select:text}
+.rowx{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{padding:8px 12px;border-radius:9px;background:var(--panel-2);font-weight:600}
+.btn.pri{background:var(--accent);color:var(--accent-ink)}
+.btn.warn{color:var(--danger)}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 14px;border-radius:10px;z-index:9;font-size:13px;max-width:80%}
+#toast[hidden]{display:none}
+@media (max-width:640px){
+  .bar{gap:4px;padding:6px}
+  .kinds button{padding:9px 9px;font-size:14px}
+  #status,.ib span{display:none}
+  #rail{left:6px}#rail button{width:44px;height:44px}#rail button span{display:none}
+  #size{width:90px}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="ib" id="btnPages" aria-expanded="false" aria-controls="drawer" title="Pages"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z M9 10h6 M9 14h6"/></svg><span>Pages</span></button>
+  <nav class="kinds" role="tablist" aria-label="Page kind">
+    <button role="tab" data-kind="sketch" aria-selected="true">Sketch</button>
+    <button role="tab" data-kind="doodle" aria-selected="false">Doodle</button>
+    <button role="tab" data-kind="note" aria-selected="false">Notes</button>
+  </nav>
+  <input id="pageTitle" type="text" autocomplete="off" spellcheck="false" aria-label="Page title" placeholder="Untitled sketch" maxlength="80">
+  <span id="status" role="status">Connecting…</span>
+  <button class="ib" id="undo" title="Undo (or tap with two fingers)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M8 5L3 10l5 5 M3 10h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button class="ib" id="redo" title="Redo (or tap with three fingers)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M16 5l5 5-5 5 M21 10H10a5 5 0 0 0 0 10h3"/></svg></button>
+  <button class="ib" id="btnPaper" aria-expanded="false" aria-controls="paperPop" title="Paper"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 10h16 M4 15h16 M10 4v16"/></svg><span>Paper</span></button>
+  <button class="ib" id="btnExport" title="Save this page as a PNG image" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11 M7 10l5 5 5-5 M5 20h14"/></svg><span>PNG</span></button>
+  <claude-share></claude-share>
+</header>
+
+<main class="stage" id="stage">
+  <canvas id="paper"></canvas>
+  <canvas id="ink"></canvas>
+  <canvas id="live"></canvas>
+  <div id="pad" aria-label="Drawing area"></div>
+  <div id="hint"><b>Start drawing with Apple Pencil</b>Move the page with one finger and pinch to zoom. Tap with two fingers to undo.</div>
+
+  <div class="pill" id="rail" role="toolbar" aria-label="Tools" aria-orientation="vertical"></div>
+
+  <div class="pill" id="dock">
+    <div class="sw" id="swatches" role="group" aria-label="Colour"></div>
+    <input type="color" id="custom" value="#2b2b2b" aria-label="Pick any colour" title="Pick any colour">
+    <div class="sep"></div>
+    <div class="size"><div id="dot"><i></i></div><input type="range" id="size" min="1" max="60" step="0.5" value="3" aria-label="Size"></div>
+    <div class="chips" id="shapeKinds" role="group" aria-label="Shape" hidden></div>
+    <div class="sep"></div>
+    <button id="finger" aria-pressed="false" title="Choose whether a finger draws or moves the page"><svg class="i" viewBox="0 0 24 24"><path d="M9 12V5a1.5 1.5 0 0 1 3 0v6 M12 10V4.5a1.5 1.5 0 0 1 3 0V11 M15 10.5V7a1.5 1.5 0 0 1 3 0v8c0 4-2 6-6 6s-5-2-7-6l-1-2a1.5 1.5 0 0 1 3-1l2 2"/></svg><span id="fingerText">Finger moves page</span></button>
+  </div>
+
+  <aside id="drawer" aria-label="Pages">
+    <header><h2 id="drawerTitle">Sketches</h2><button id="newPage"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14 M5 12h14"/></svg>New page</button></header>
+    <div id="list"></div>
+  </aside>
+
+  <div class="pill pop" id="paperPop" hidden>
+    <h3>Paper</h3>
+    <div class="chips" id="paperKinds" role="group" aria-label="Paper pattern"></div>
+    <div class="sw" id="tints" role="group" aria-label="Paper colour"></div>
+    <button class="btn warn" id="clearPage">Clear this page</button>
+  </div>
+
+  <div class="pill pop" id="labelPop" hidden>
+    <h3>Label</h3>
+    <textarea id="labelText" placeholder="Type, or write here with Apple Pencil" aria-label="Label text"></textarea>
+    <div class="chips" id="labelStyles" role="group" aria-label="Label style"></div>
+    <div class="chips" id="labelFonts" role="group" aria-label="Lettering"></div>
+    <div class="rowx"><button class="btn warn" id="labelDelete">Delete label</button><span class="grow"></span><button class="btn pri" id="labelDone">Done</button></div>
+  </div>
+
+  <div id="toast" role="status" hidden></div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- definitions ---------- */
+const ICON = {
+  pencil: "M4 20l1-4L16 5l3 3L8 19z M14 7l3 3",
+  ink: "M12 3l5 9-5 9-5-9z M12 12v9",
+  pen: "M4 20h4L20 8l-4-4L4 16z",
+  brush: "M14 4l6 6-7 7-6-6z M7 11c-3 1-3 5-4 9 4-1 7-1 8-5",
+  marker: "M9 3h6v10l-3 8-3-8z M9 13h6",
+  highlighter: "M6 14l8-10 5 4-8 10z M6 14l-2 6 6-2",
+  eraser: "M4 15l9-9 7 7-6 6H8z M9 10l7 7",
+  shape: "M4 4h9v9H4z M20 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  label: "M5 5h14 M12 5v14 M9 19h6"
+};
+const TOOLS = {
+  pencil:      {name: "Pencil", size: 3, o: .9, min: 1, max: 14, grain: true, w: (p, t) => (.5 + .65 * p) * (1 + Math.max(0, t - .45) * 7)},
+  ink:         {name: "Ink", size: 4, o: 1, min: 1, max: 24, w: p => .18 + 1.3 * p},
+  pen:         {name: "Pen", size: 2.5, o: 1, min: 1, max: 10, w: p => .75 + .45 * p},
+  brush:       {name: "Brush", size: 22, o: .55, min: 4, max: 80, w: p => .2 + 1.2 * p},
+  marker:      {name: "Marker", size: 7, o: 1, min: 2, max: 40, mono: true},
+  highlighter: {name: "Highlight", size: 22, o: .42, min: 8, max: 60, mono: true, blend: "multiply", cap: "butt"},
+  eraser:      {name: "Eraser", size: 26, o: 1, min: 6, max: 120, mono: true, erase: true},
+  shape:       {name: "Shape", size: 4, o: 1, min: 1, max: 24},
+  label:       {name: "Label", size: 36, o: 1, min: 12, max: 120}
+};
+const HI_COLORS = ["#ffe14d", "#8ff0a4", "#ffa3c4", "#9bdcff", "#ffc078"];
+const KINDS = {
+  sketch: {one: "sketch", many: "Sketches", tools: ["pencil", "ink", "brush", "marker", "eraser"], paper: "plain", tint: "#f6f1e4", view: {x: 0, y: 0, s: 1},
+           palette: ["#2b2b2b", "#6b6b6b", "#8a6a4f", "#b5482f", "#d99a2b", "#4f6d3a", "#2f5f8a", "#6b4a7a", "#ffffff"]},
+  doodle: {one: "doodle", many: "Doodles", tools: ["marker", "ink", "highlighter", "shape", "label", "eraser"], paper: "dots", tint: "#ffffff", view: {x: 0, y: 0, s: 1},
+           palette: ["#111111", "#ff3b6b", "#ff8a00", "#ffd60a", "#19c37d", "#12b5ea", "#6a5cff", "#ffffff"]},
+  note:   {one: "note", many: "Notes", tools: ["pen", "highlighter", "label", "shape", "eraser"], paper: "lined", tint: "#ffffff", view: {x: 84, y: 14, s: 1},
+           palette: ["#16181d", "#1f4fd8", "#d92d20", "#0e8a4f", "#7a3ff2"]}
+};
+const PAPERS = {plain: "Plain", lined: "Lined", grid: "Grid", dots: "Dots"};
+const TINTS = ["#ffffff", "#f6f1e4", "#d8c3a0", "#20242b"];
+const SHAPES = {line: "Line", arrow: "Arrow", rect: "Box", ell: "Oval"};
+const LSTYLES = {plain: "Plain", tag: "Tag", bubble: "Bubble", hi: "Highlighted"};
+const FONTS = {
+  hand:   {name: "Handwritten", f: '"Caveat", "Bradley Hand", cursive', w: 600},
+  marker: {name: "Marker", f: '"Permanent Marker", "Marker Felt", cursive', w: 400},
+  print:  {name: "Print", f: '"Instrument Sans", system-ui, sans-serif', w: 600},
+  type:   {name: "Typewriter", f: 'ui-monospace, Menlo, Consolas, monospace', w: 500}
+};
+
+/* ---------- state ---------- */
+const book = new Map();          // id -> page {meta, items|null, undo, redo, dirty, view, saved}
+let cur = null;                  // current page
+let kind = "sketch";
+let tool = "pencil";
+let shapeKind = "arrow";
+const toolState = {};            // kind -> tool -> {c, s}
+for (const k in KINDS) {
+  toolState[k] = {last: KINDS[k].tools[0]};
+  for (const t of KINDS[k].tools) toolState[k][t] = {c: t === "highlighter" ? HI_COLORS[0] : KINDS[k].palette[0], s: k === "note" && t === "label" ? 24 : TOOLS[t].size};
+}
+let view = {x: 0, y: 0, s: 1};
+let penSeen = false, fingerPref = null;
+try { penSeen = localStorage.getItem("pb:pen") === "1"; const f = localStorage.getItem("pb:finger"); if (f) fingerPref = f === "1"; } catch (e) {}
+const fingerDraws = () => fingerPref ?? !penSeen;
+
+/* ---------- canvases ---------- */
+const stage = $("stage"), pad = $("pad");
+function bundle(c) { return {c, ctx: c.getContext("2d"), sc: null, sctx: null, grain: null, m: {s: 1, x: 0, y: 0, d: 1}}; }
+const P = bundle($("paper")), I = bundle($("ink")), L = bundle($("live"));
+let W = 0, H = 0, DPR = 1;
+function setT(ctx, m) { ctx.setTransform(m.d * m.s, 0, 0, m.d * m.s, m.d * m.x, m.d * m.y); }
+const noise = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 200;
+  const x = c.getContext("2d"), d = x.createImageData(200, 200);
+  for (let i = 0; i < d.data.length; i += 4) { const r = Math.random(); d.data[i + 3] = r < .5 ? Math.random() * 235 : Math.random() * 70; }
+  x.putImageData(d, 0, 0); return c;
+})();
+function scratch(B) {
+  if (!B.sc) { B.sc = document.createElement("canvas"); B.sctx = B.sc.getContext("2d"); }
+  if (B.sc.width !== B.c.width || B.sc.height !== B.c.height) { B.sc.width = B.c.width; B.sc.height = B.c.height; B.grain = null; }
+  if (!B.grain) B.grain = B.sctx.createPattern(noise, "repeat");
+}
+
+/* ---------- geometry ---------- */
+function bbOf(it) {
+  if (it._bb) return it._bb;
+  if (it.k === "s") {
+    const p = it.p; let a = 1e9, b = 1e9, c = -1e9, d = -1e9, mw = 0;
+    for (let i = 0; i < p.length; i += 3) { const x = p[i] / 10, y = p[i + 1] / 10; if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; if (p[i + 2] > mw) mw = p[i + 2]; }
+    const r = it.s * Math.max(1, mw / 100) / 2 + 2;
+    return it._bb = [a - r, b - r, c + r, d + r];
+  }
+  if (it.k === "h") {
+    const [x1, y1, x2, y2] = it.a, r = it.s * 3 + 14;
+    return it._bb = [Math.min(x1, x2) - r, Math.min(y1, y2) - r, Math.max(x1, x2) + r, Math.max(y1, y2) + r];
+  }
+  return null; // labels are measured when drawn
+}
+function devRect(B, bb) {
+  const m = B.m, x0 = Math.max(0, Math.floor((bb[0] * m.s + m.x) * m.d) - 2), y0 = Math.max(0, Math.floor((bb[1] * m.s + m.y) * m.d) - 2);
+  const x1 = Math.min(B.c.width, Math.ceil((bb[2] * m.s + m.x) * m.d) + 2), y1 = Math.min(B.c.height, Math.ceil((bb[3] * m.s + m.y) * m.d) + 2);
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
+/* ---------- drawing items ---------- */
+function strokePath(ctx, it) {
+  const p = it.p, n = p.length / 3, T = TOOLS[it.t] || TOOLS.pen;
+  ctx.lineCap = T.cap || "round"; ctx.lineJoin = "round";
+  let px = p[0] / 10, py = p[1] / 10, pw = T.mono ? 1 : p[2] / 100;
+  if (n === 1) { ctx.beginPath(); ctx.arc(px, py, Math.max(.4, it.s * pw / 2), 0, 7); ctx.fill(); return; }
+  if (T.mono) {
+    ctx.lineWidth = it.s; ctx.beginPath(); ctx.moveTo(px, py);
+    for (let i = 1; i < n; i++) { const x = p[i * 3] / 10, y = p[i * 3 + 1] / 10; ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2); px = x; py = y; }
+    ctx.lineTo(px, py); ctx.stroke(); return;
+  }
+  let mx = px, my = py;
+  for (let i = 1; i < n; i++) {
+    const x = p[i * 3] / 10, y = p[i * 3 + 1] / 10, w = p[i * 3 + 2] / 100, nx = (px + x) / 2, ny = (py + y) / 2;
+    ctx.beginPath(); ctx.moveTo(mx, my); ctx.quadraticCurveTo(px, py, nx, ny); ctx.lineWidth = Math.max(.4, it.s * pw); ctx.stroke();
+    mx = nx; my = ny; px = x; py = y; pw = w;
+  }
+  ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(px, py); ctx.lineWidth = Math.max(.4, it.s * pw); ctx.stroke();
+}
+function drawStroke(B, it) {
+  const ctx = B.ctx, T = TOOLS[it.t] || TOOLS.pen;
+  if (T.erase) {
+    ctx.save(); setT(ctx, B.m); ctx.globalCompositeOperation = "destination-out"; ctx.strokeStyle = ctx.fillStyle = "#000"; strokePath(ctx, it); ctx.restore(); return;
+  }
+  if (T.grain || (!T.mono && it.o < 1)) {
+    const r = devRect(B, bbOf(it)); if (!r) return;
+    scratch(B); const s = B.sctx;
+    s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = "source-over"; s.clearRect(r[0], r[1], r[2], r[3]);
+    s.save(); s.beginPath(); s.rect(r[0], r[1], r[2], r[3]); s.clip();
+    setT(s, B.m); s.strokeStyle = s.fillStyle = it.c; strokePath(s, it);
+    if (T.grain) {
+      const m = B.m, g = m.d * m.s * .7;
+      try { B.grain.setTransform(new DOMMatrix([g, 0, 0, g, m.d * m.x, m.d * m.y])); } catch (e) {}
+      s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = "destination-out"; s.fillStyle = B.grain; s.fillRect(r[0], r[1], r[2], r[3]);
+    }
+    s.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = it.o; ctx.drawImage(B.sc, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]); ctx.restore(); return;
+  }
+  ctx.save(); setT(ctx, B.m); ctx.globalAlpha = it.o; if (T.blend) ctx.globalCompositeOperation = T.blend;
+  ctx.strokeStyle = ctx.fillStyle = it.c; strokePath(ctx, it); ctx.restore();
+}
+function drawShape(B, it) {
+  const ctx = B.ctx, [x1, y1, x2, y2] = it.a;
+  ctx.save(); setT(ctx, B.m); ctx.strokeStyle = it.c; ctx.lineWidth = it.s; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath();
+  if (it.h === "rect") { rr(ctx, Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1), Math.min(6, Math.abs(x2 - x1) / 4, Math.abs(y2 - y1) / 4)); }
+  else if (it.h === "ell") { ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, 7); }
+  else {
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    if (it.h === "arrow") {
+      const a = Math.atan2(y2 - y1, x2 - x1), h = it.s * 3 + 9;
+      ctx.moveTo(x2 - h * Math.cos(a - .45), y2 - h * Math.sin(a - .45)); ctx.lineTo(x2, y2); ctx.lineTo(x2 - h * Math.cos(a + .45), y2 - h * Math.sin(a + .45));
+    }
+  }
+  ctx.stroke(); ctx.restore();
+}
+function rr(ctx, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function lum(hex) { const n = parseInt(hex.slice(1), 16); return (.299 * (n >> 16 & 255) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255; }
+function drawLabel(B, it, ghost) {
+  const ctx = B.ctx, F = FONTS[it.f] || FONTS.hand, z = it.z;
+  ctx.save(); setT(ctx, B.m);
+  ctx.font = `${F.w} ${z}px ${F.f}`; ctx.textBaseline = "alphabetic";
+  const lines = (it.tx || (ghost ? "Label" : " ")).split("\n"), lh = z * 1.18;
+  let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+  const h = lh * lines.length, pad = it.st === "plain" ? 0 : z * .42, x0 = it.x - pad, y0 = it.y - pad, Wd = w + 2 * pad, Hd = h + 2 * pad;
+  it._bb = [x0 - 6, y0 - 6, x0 + Wd + 6, y0 + Hd + (it.st === "bubble" ? z * .7 : 6)];
+  if (ghost && !it.tx) ctx.globalAlpha = .35;
+  let tc = it.c;
+  if (it.st === "tag") { ctx.fillStyle = it.c; ctx.beginPath(); rr(ctx, x0, y0, Wd, Hd, z * .35); ctx.fill(); tc = lum(it.c) > .6 ? "#16181d" : "#ffffff"; }
+  else if (it.st === "bubble") {
+    ctx.fillStyle = "#ffffff"; ctx.strokeStyle = it.c; ctx.lineWidth = Math.max(2, z * .09); ctx.lineJoin = "round";
+    const r = z * .5, t = z * .55, bx = x0 + Math.min(Wd * .25, z * 1.2);
+    ctx.beginPath(); ctx.moveTo(x0 + r, y0); ctx.arcTo(x0 + Wd, y0, x0 + Wd, y0 + Hd, r); ctx.arcTo(x0 + Wd, y0 + Hd, x0, y0 + Hd, r);
+    ctx.lineTo(bx + t, y0 + Hd); ctx.lineTo(bx - t * .2, y0 + Hd + t); ctx.lineTo(bx, y0 + Hd);
+    ctx.arcTo(x0, y0 + Hd, x0, y0, r); ctx.arcTo(x0, y0, x0 + Wd, y0, r); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (lum(it.c) > .8) tc = "#16181d";
+  }
+  else if (it.st === "hi") {
+    ctx.fillStyle = it.c; const a = ctx.globalAlpha; ctx.globalAlpha = a * .5;
+    ctx.beginPath(); ctx.moveTo(x0 + z * .1, y0 + z * .12); ctx.lineTo(x0 + Wd, y0); ctx.lineTo(x0 + Wd - z * .1, y0 + Hd - z * .1); ctx.lineTo(x0, y0 + Hd); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = a; tc = "#16181d";
+  }
+  ctx.fillStyle = tc;
+  lines.forEach((l, i) => ctx.fillText(l, it.x, it.y + lh * i + z * .9));
+  ctx.restore();
+}
+function drawItem(B, it) {
+  if (it.k === "s") drawStroke(B, it); else if (it.k === "h") drawShape(B, it); else if (it.k === "l") drawLabel(B, it, it === editing);
+}
+function drawPaper(ctx, w, h, m, meta) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = meta.tint || "#fff"; ctx.fillRect(0, 0, w, h);
+  const dark = lum(meta.tint || "#ffffff") < .4, col = dark ? "rgba(255,255,255,.16)" : "rgba(38,72,128,.2)";
+  const sp = meta.paper === "lined" ? 34 : meta.paper === "grid" ? 28 : 24;
+  if (meta.paper === "plain" || m.s * sp < 7) return;
+  const x0 = -m.x / m.s, y0 = -m.y / m.s, x1 = (w / m.d - m.x) / m.s, y1 = (h / m.d - m.y) / m.s;
+  setT(ctx, m); ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 1 / m.s;
+  if (meta.paper === "dots") {
+    const r = 1.3;
+    for (let y = Math.ceil(y0 / sp) * sp; y < y1; y += sp) for (let x = Math.ceil(x0 / sp) * sp; x < x1; x += sp) ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    return;
+  }
+  ctx.beginPath();
+  for (let y = Math.ceil(y0 / sp) * sp; y < y1; y += sp) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+  if (meta.paper === "grid") for (let x = Math.ceil(x0 / sp) * sp; x < x1; x += sp) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+  ctx.stroke();
+  if (meta.paper === "lined") { ctx.strokeStyle = "rgba(214,69,65,.45)"; ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(0, y1); ctx.stroke(); }
+}
+
+/* ---------- screen rendering ---------- */
+let inkView = {x: 0, y: 0, s: 1}, inkMs = 0, inkTimer = 0, raf = 0, needInk = false, needLive = false;
+function resize() {
+  const r = stage.getBoundingClientRect(); W = r.width; H = r.height; DPR = Math.min(window.devicePixelRatio || 1, 2);
+  for (const B of [P, I, L]) { B.c.width = Math.round(W * DPR); B.c.height = Math.round(H * DPR); }
+  renderAll();
+}
+function renderPaper() { if (!cur) return; P.m = {...view, d: DPR}; drawPaper(P.ctx, P.c.width, P.c.height, P.m, cur.meta); }
+function renderInk() {
+  clearTimeout(inkTimer); I.c.style.transform = "";
+  const t0 = performance.now(), ctx = I.ctx;
+  I.m = {...view, d: DPR}; inkView = {...view};
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, I.c.width, I.c.height);
+  if (cur && cur.items) for (const it of cur.items) { const bb = bbOf(it); if (!bb || devRect(I, bb)) drawItem(I, it); }
+  inkMs = performance.now() - t0;
+  $("hint").hidden = !(cur && cur.items && cur.items.length === 0 && !editing);
+}
+function renderLive() {
+  const ctx = L.ctx; L.m = {...view, d: DPR};
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, L.c.width, L.c.height);
+  if (act && act.item && !act.erase) drawItem(L, act.item);
+  if (act && act.erase && act.last) { setT(ctx, L.m); ctx.strokeStyle = "rgba(120,120,120,.8)"; ctx.lineWidth = 1 / view.s; ctx.beginPath(); ctx.arc(act.last[0], act.last[1], act.item.s / 2, 0, 7); ctx.stroke(); }
+}
+function renderAll() { renderPaper(); renderInk(); renderLive(); }
+function tick() { raf = 0; if (needInk) { needInk = false; renderInk(); } if (needLive) { needLive = false; renderLive(); } }
+function askFrame() { if (!raf) raf = requestAnimationFrame(tick); }
+function viewChanged() {
+  if (cur) cur.view = {...view};
+  renderPaper();
+  if (inkMs < 9) { needInk = true; askFrame(); return; }
+  const k = view.s / inkView.s;
+  I.c.style.transform = `translate(${view.x - inkView.x * k}px,${view.y - inkView.y * k}px) scale(${k})`;
+  clearTimeout(inkTimer); inkTimer = setTimeout(renderInk, 140);
+}
+
+/* ---------- undo ---------- */
+function pushOp(op) { cur.undo.push(op); if (cur.undo.length > 200) cur.undo.shift(); cur.redo.length = 0; changed(); }
+function applyOp(op, back) {
+  const it = cur.items;
+  if (op.a === "add") { if (back) { const i = it.indexOf(op.it); if (i >= 0) it.splice(i, 1); } else it.push(op.it); }
+  else if (op.a === "del") { if (back) it.splice(Math.min(op.i, it.length), 0, op.it); else { const i = it.indexOf(op.it); if (i >= 0) it.splice(i, 1); } }
+  else if (op.a === "mod") { Object.assign(op.it, back ? op.before : op.after); op.it._bb = null; op.it._j = null; }
+  else if (op.a === "clear") { if (back) cur.items = op.items.slice(); else cur.items = []; }
+}
+function undo() { if (!cur || !cur.items || !cur.undo.length || act) return; closeLabel(); const op = cur.undo.pop(); applyOp(op, true); cur.redo.push(op); changed(); renderInk(); }
+function redo() { if (!cur || !cur.items || !cur.redo.length || act) return; closeLabel(); const op = cur.redo.pop(); applyOp(op, false); cur.undo.push(op); changed(); renderInk(); }
+function changed() { cur.dirty = true; syncButtons(); scheduleSave(); }
+function syncButtons() { $("undo").disabled = !(cur && cur.undo.length); $("redo").disabled = !(cur && cur.redo.length); }
+
+/* ---------- pointer input ---------- */
+let act = null;                 // current drawing action {id, item, ...}
+const touches = new Map();
+let gest = null, padRect = null;
+const worldOf = e => [(e.clientX - padRect.left - view.x) / view.s, (e.clientY - padRect.top - view.y) / view.s];
+function tiltOf(e) {
+  if (e.pointerType !== "pen") return 0;
+  if (typeof e.altitudeAngle === "number") return clamp(1 - e.altitudeAngle / (Math.PI / 2), 0, 1);
+  return clamp(Math.hypot(e.tiltX || 0, e.tiltY || 0) / 90, 0, 1);
+}
+function startAct(e) {
+  if (!cur || !cur.items) return;
+  closePops();
+  const [x, y] = worldOf(e), st = toolState[kind][tool], T = TOOLS[tool];
+  if (tool === "label") {
+    const hit = hitLabel(x, y);
+    if (editing && hit !== editing) closeLabel();
+    act = {id: e.pointerId, label: hit, sx: x, sy: y, ox: hit ? hit.x : 0, oy: hit ? hit.y : 0, moved: false};
+    return;
+  }
+  closeLabel();
+  if (tool === "shape") { act = {id: e.pointerId, item: {k: "h", h: shapeKind, c: st.c, s: st.s, a: [x, y, x, y]}}; return; }
+  const tilt = tiltOf(e);
+  const item = {k: "s", t: tool, c: st.c, s: st.s, o: T.grain && tilt > .55 ? T.o * .6 : T.o, p: []};
+  act = {id: e.pointerId, item, erase: !!T.erase, pr: e.pointerType === "pen" ? (e.pressure || .1) : .5, last: null};
+  addPoint(e);
+  needLive = true; askFrame();
+}
+function addPoint(e) {
+  const T = TOOLS[act.item.t], p = act.item.p, [x, y] = worldOf(e);
+  if (act.last && Math.hypot(x - act.last[0], y - act.last[1]) < .6 / view.s) return;
+  const raw = e.pointerType === "pen" ? (e.pressure || 0) : .5;
+  act.pr += (raw - act.pr) * .55;
+  const w = T.w ? T.w(act.pr, tiltOf(e)) : 1;
+  if (act.erase && act.last) {
+    const ctx = I.ctx; ctx.save(); setT(ctx, I.m); ctx.globalCompositeOperation = "destination-out"; ctx.lineCap = "round"; ctx.lineWidth = act.item.s;
+    ctx.beginPath(); ctx.moveTo(act.last[0], act.last[1]); ctx.lineTo(x, y); ctx.stroke(); ctx.restore();
+  }
+  p.push(Math.round(x * 10), Math.round(y * 10), Math.round(w * 100));
+  act.last = [x, y];
+  if (p.length >= 10500) { // keep one stroke small enough to store; carry on seamlessly
+    const done = act.item; commitItem(done);
+    act.item = {k: "s", t: done.t, c: done.c, s: done.s, o: done.o, p: p.slice(-3)};
+  }
+}
+function commitItem(it) {
+  it._bb = null; cur.items.push(it);
+  drawItem(I, it);
+  pushOp({a: "add", it}); $("hint").hidden = true;
+}
+function moveAct(e) {
+  if (act.label !== undefined) {
+    const [x, y] = worldOf(e);
+    if (!act.moved && Math.hypot(x - act.sx, y - act.sy) * view.s > 6) act.moved = true;
+    if (act.moved && act.label) { act.label.x = act.ox + x - act.sx; act.label.y = act.oy + y - act.sy; act.label._bb = null; needInk = true; askFrame(); }
+    return;
+  }
+  if (act.item.k === "h") { const [x, y] = worldOf(e); act.item.a[2] = x; act.item.a[3] = y; needLive = true; askFrame(); return; }
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  if (evs && evs.length) for (const c of evs) addPoint(c); else addPoint(e);
+  needLive = true; askFrame();
+}
+function endAct(e, cancel) {
+  const a = act; act = null;
+  if (a.label !== undefined) {
+    if (cancel) { if (a.label && a.moved) { a.label.x = a.ox; a.label.y = a.oy; a.label._bb = null; renderInk(); } return; }
+    if (a.label && a.moved) {
+      a.label._j = null;
+      if (a.label !== editing) pushOp({a: "mod", it: a.label, before: {x: a.ox, y: a.oy}, after: {x: a.label.x, y: a.label.y}}); else changed();
+    } else if (a.label) openLabel(a.label, false);
+    else if (!a.moved) newLabel(a.sx, a.sy);
+    return;
+  }
+  const it = a.item;
+  if (cancel) { if (a.erase) renderInk(); needLive = true; askFrame(); return; }
+  if (it.k === "h") { if (Math.hypot(it.a[2] - it.a[0], it.a[3] - it.a[1]) * view.s > 4) commitItem(it); }
+  else if (it.p.length) commitItem(it);
+  needLive = true; askFrame();
+}
+function startGesture() {
+  const t = [...touches.values()], n = t.length;
+  const mx = t.reduce((s, p) => s + p.x, 0) / n, my = t.reduce((s, p) => s + p.y, 0) / n;
+  const d = n > 1 ? Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) : 0;
+  gest = {v: {...view}, mx, my, d, n, t0: gest ? gest.t0 : performance.now(), max: Math.max(n, gest ? gest.max : 0), moved: gest ? gest.moved : false};
+}
+function moveGesture() {
+  const t = [...touches.values()], n = t.length; if (!gest || n !== gest.n) return;
+  const mx = t.reduce((s, p) => s + p.x, 0) / n, my = t.reduce((s, p) => s + p.y, 0) / n;
+  let s = gest.v.s;
+  if (n > 1 && gest.d > 0) s = clamp(gest.v.s * Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) / gest.d, .15, 12);
+  if (Math.hypot(mx - gest.mx, my - gest.my) > 8 || Math.abs(s / gest.v.s - 1) > .04) gest.moved = true;
+  if (!gest.moved) return;
+  view.s = s; view.x = mx - (gest.mx - gest.v.x) / gest.v.s * s; view.y = my - (gest.my - gest.v.y) / gest.v.s * s;
+  viewChanged();
+}
+pad.addEventListener("pointerdown", e => {
+  padRect = pad.getBoundingClientRect();
+  try { pad.setPointerCapture(e.pointerId); } catch (x) {}
+  if (e.pointerType === "pen" && !penSeen) { penSeen = true; try { localStorage.setItem("pb:pen", "1"); } catch (x) {} syncFinger(); }
+  if (e.pointerType === "touch") {
+    if (act && act.id !== e.pointerId && !touches.has(act.id)) return;          // palm while the pencil is down
+    touches.set(e.pointerId, {x: e.clientX - padRect.left, y: e.clientY - padRect.top});
+    if (fingerDraws() && touches.size === 1 && !gest) { startAct(e); return; }
+    if (act) endAct(e, true);                                                    // a second finger turns a finger stroke into a pinch
+    startGesture(); return;
+  }
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (gest) { gest = null; touches.clear(); }
+  if (act) endAct(e, true);
+  startAct(e);
+});
+pad.addEventListener("pointermove", e => {
+  if (act && e.pointerId === act.id) { if (touches.has(e.pointerId)) { const t = touches.get(e.pointerId); t.x = e.clientX - padRect.left; t.y = e.clientY - padRect.top; } moveAct(e); return; }
+  const t = touches.get(e.pointerId);
+  if (t && gest) { t.x = e.clientX - padRect.left; t.y = e.clientY - padRect.top; moveGesture(); }
+});
+function up(e, cancel) {
+  if (act && e.pointerId === act.id) { touches.delete(e.pointerId); endAct(e, cancel); return; }
+  if (!touches.delete(e.pointerId) || !gest) return;
+  if (touches.size) { startGesture(); return; }
+  const g = gest; gest = null;
+  if (!g.moved && !cancel && performance.now() - g.t0 < 320) { if (g.max === 2) undo(); else if (g.max === 3) redo(); }
+  if (g.moved) { clearTimeout(inkTimer); renderInk(); }
+}
+pad.addEventListener("pointerup", e => up(e, false));
+pad.addEventListener("pointercancel", e => up(e, true));
+pad.addEventListener("touchstart", e => e.preventDefault(), {passive: false});
+pad.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("gesturestart", e => e.preventDefault());
+pad.addEventListener("wheel", e => {
+  e.preventDefault(); padRect = pad.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) {
+    const mx = e.clientX - padRect.left, my = e.clientY - padRect.top, s = clamp(view.s * Math.exp(-e.deltaY * .01), .15, 12);
+    view.x = mx - (mx - view.x) / view.s * s; view.y = my - (my - view.y) / view.s * s; view.s = s;
+  } else { view.x -= e.deltaX; view.y -= e.deltaY; }
+  viewChanged();
+}, {passive: false});
+addEventListener("keydown", e => {
+  if (e.target.matches("input,textarea")) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+});
+
+/* ---------- labels ---------- */
+let editing = null, editNew = false, editBefore = null;
+const labelProps = it => ({tx: it.tx, f: it.f, z: it.z, c: it.c, st: it.st, x: it.x, y: it.y});
+function hitLabel(x, y) {
+  for (let i = cur.items.length - 1; i >= 0; i--) { const it = cur.items[i]; if (it.k === "l" && it._bb && x >= it._bb[0] && x <= it._bb[2] && y >= it._bb[1] && y <= it._bb[3]) return it; }
+  return null;
+}
+let lastStyle = {doodle: ["tag", "marker"], note: ["plain", "print"], sketch: ["plain", "hand"]};
+function newLabel(x, y) {
+  const st = toolState[kind].label, ls = lastStyle[kind];
+  const it = {k: "l", x, y: y - st.s * .6, tx: "", f: ls[1], z: st.s, c: st.c, st: ls[0]};
+  cur.items.push(it); openLabel(it, true);
+}
+function openLabel(it, isNew) {
+  if (editing && editing !== it) closeLabel();
+  editing = it; editNew = isNew; editBefore = labelProps(it);
+  $("labelText").value = it.tx; $("labelPop").hidden = false; $("labelDelete").hidden = isNew;
+  chipSel("labelStyles", it.st); chipSel("labelFonts", it.f);
+  if (!isNew) { toolState[kind].label.c = it.c; toolState[kind].label.s = it.z; syncDock(); }
+  renderInk(); setTimeout(() => $("labelText").focus(), 30);
+}
+function closeLabel(remove) {
+  const it = editing; if (!it) return;
+  editing = null; $("labelPop").hidden = true; $("labelText").blur();
+  it._bb = null; it._j = null;
+  const i = cur.items.indexOf(it);
+  if (remove || !it.tx.trim()) {
+    if (i >= 0) cur.items.splice(i, 1);
+    if (!editNew) { Object.assign(it, editBefore); pushOp({a: "del", it, i: Math.max(0, i)}); }
+  } else if (editNew) pushOp({a: "add", it});
+  else { const after = labelProps(it); if (JSON.stringify(after) !== JSON.stringify(editBefore)) pushOp({a: "mod", it, before: editBefore, after}); }
+  renderInk();
+}
+function editLabel(patch) { if (!editing) return; Object.assign(editing, patch); editing._bb = null; needInk = true; askFrame(); }
+$("labelText").addEventListener("input", e => editLabel({tx: e.target.value}));
+$("labelDone").onclick = () => closeLabel();
+$("labelDelete").onclick = () => closeLabel(true);
+
+/* ---------- chrome ---------- */
+function chips(id, map, onPick) {
+  const el = $(id); el.textContent = "";
+  for (const k in map) { const b = document.createElement("button"); b.textContent = typeof map[k] === "string" ? map[k] : map[k].name; b.dataset.v = k; b.setAttribute("aria-pressed", "false"); b.onclick = () => { chipSel(id, k); onPick(k); }; el.appendChild(b); }
+}
+function chipSel(id, v) { for (const b of $(id).children) b.setAttribute("aria-pressed", b.dataset.v === v ? "true" : "false"); }
+chips("shapeKinds", SHAPES, v => { shapeKind = v; });
+chips("labelStyles", LSTYLES, v => { lastStyle[kind][0] = v; editLabel({st: v}); });
+chips("labelFonts", FONTS, v => { lastStyle[kind][1] = v; editLabel({f: v}); });
+chips("paperKinds", PAPERS, v => { cur.meta.paper = v; renderPaper(); cur.dirty = true; scheduleSave(); });
+chipSel("shapeKinds", shapeKind);
+function buildRail() {
+  const el = $("rail"); el.textContent = "";
+  for (const t of KINDS[kind].tools) {
+    const b = document.createElement("button"); b.dataset.t = t; b.title = TOOLS[t].name; b.setAttribute("aria-pressed", t === tool ? "true" : "false");
+    b.innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="${ICON[t]}"/></svg><span></span>`; b.lastChild.textContent = TOOLS[t].name;
+    b.onclick = () => setTool(t); el.appendChild(b);
+  }
+}
+function setTool(t) {
+  if (editing && t !== "label") closeLabel();
+  tool = t; toolState[kind].last = t;
+  for (const b of $("rail").children) b.setAttribute("aria-pressed", b.dataset.t === t ? "true" : "false");
+  syncDock();
+}
+function swatches(id, list, sel, onPick) {
+  const el = $(id); el.textContent = "";
+  for (const c of list) { const b = document.createElement("button"); b.style.background = c; b.setAttribute("aria-label", "Colour " + c); b.setAttribute("aria-pressed", c === sel ? "true" : "false"); b.onclick = () => onPick(c); el.appendChild(b); }
+}
+function syncDock() {
+  const st = toolState[kind][tool], T = TOOLS[tool], er = tool === "eraser";
+  $("swatches").style.visibility = $("custom").style.visibility = er ? "hidden" : "";
+  swatches("swatches", tool === "highlighter" ? HI_COLORS : KINDS[kind].palette, st.c, setColor);
+  if (/^#[0-9a-f]{6}$/i.test(st.c)) $("custom").value = st.c;
+  const r = $("size"); r.min = T.min; r.max = T.max; r.value = st.s;
+  r.setAttribute("aria-label", tool === "label" ? "Label size" : TOOLS[tool].name + " size");
+  const d = Math.max(2, Math.min(34, tool === "label" ? st.s / 3 : st.s)), dot = $("dot").firstChild;
+  dot.style.width = dot.style.height = d + "px"; dot.style.background = er ? "transparent" : st.c; dot.style.border = er || lum(st.c) > .85 ? "1px solid var(--muted)" : "0";
+  $("shapeKinds").hidden = tool !== "shape";
+}
+function setColor(c) { toolState[kind][tool].c = c; if (editing) editLabel({c}); syncDock(); }
+$("custom").addEventListener("input", e => setColor(e.target.value));
+$("size").addEventListener("input", e => { toolState[kind][tool].s = +e.target.value; if (editing) editLabel({z: +e.target.value}); syncDock(); });
+function syncFinger() { const f = fingerDraws(); $("finger").setAttribute("aria-pressed", f ? "true" : "false"); $("fingerText").textContent = f ? "Finger draws" : "Finger moves page"; }
+$("finger").onclick = () => { fingerPref = !fingerDraws(); try { localStorage.setItem("pb:finger", fingerPref ? "1" : "0"); } catch (e) {} syncFinger(); };
+$("undo").onclick = undo; $("redo").onclick = redo;
+function closePops() { $("paperPop").hidden = true; $("btnPaper").setAttribute("aria-expanded", "false"); $("drawer").classList.remove("open"); $("btnPages").setAttribute("aria-expanded", "false"); }
+$("btnPaper").onclick = () => { const open = $("paperPop").hidden; closePops(); $("paperPop").hidden = !open; $("btnPaper").setAttribute("aria-expanded", String(open)); if (open) { chipSel("paperKinds", cur.meta.paper); showTints(); } };
+function showTints() { swatches("tints", TINTS, cur.meta.tint, c => { cur.meta.tint = c; renderPaper(); showTints(); cur.dirty = true; scheduleSave(); }); }
+$("clearPage").onclick = () => { closePops(); closeLabel(); if (!cur.items || !cur.items.length) return; const items = cur.items.slice(); cur.items = []; pushOp({a: "clear", items}); renderInk(); toast("Page cleared. Undo brings it back."); };
+$("btnPages").onclick = () => { const open = !$("drawer").classList.contains("open"); closePops(); if (open) { renderList(); $("drawer").classList.add("open"); $("btnPages").setAttribute("aria-expanded", "true"); } };
+$("pageTitle").addEventListener("input", e => { cur.meta.title = e.target.value; cur.dirty = true; scheduleSave(); });
+$("pageTitle").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+for (const b of document.querySelectorAll(".kinds button")) b.onclick = () => switchKind(b.dataset.kind);
+let toastT = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3200); }
+function setStatus(msg, bad) { const s = $("status"); s.textContent = msg; s.classList.toggle("bad", !!bad); }
+
+/* ---------- pages ---------- */
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function blankPage(k) {
+  const pg = {meta: {id: newId(), kind: k, title: "", paper: KINDS[k].paper, tint: KINDS[k].tint, updated: 0, n: 0, thumb: ""}, items: [], undo: [], redo: [], dirty: false, view: {...KINDS[k].view}, saved: []};
+  book.set(pg.meta.id, pg); return pg;
+}
+const pagesOf = k => [...book.values()].filter(p => p.meta.kind === k && (p.meta.updated || p.dirty || p === cur)).sort((a, b) => (b.meta.updated || 9e15) - (a.meta.updated || 9e15));
+let openToken = 0;
+async function openPage(pg) {
+  closeLabel(); if (act) act = null;
+  const tok = ++openToken;
+  cur = pg; kind = pg.meta.kind; view = {...pg.view};
+  for (const b of document.querySelectorAll(".kinds button")) b.setAttribute("aria-selected", b.dataset.kind === kind ? "true" : "false");
+  tool = toolState[kind].last; buildRail(); syncDock(); syncButtons();
+  $("pageTitle").value = pg.meta.title; $("pageTitle").placeholder = "Untitled " + KINDS[kind].one;
+  $("drawerTitle").textContent = KINDS[kind].many;
+  renderAll(); renderList();
+  if (pg.items === null) {
+    $("hint").hidden = true; setStatus("Opening page…");
+    try { const items = await storage.load(pg); if (pg.items === null) pg.items = items; } catch (e) { if (tok === openToken) setStatus("Could not open this page. Try again from Pages.", true); return; }
+    if (tok === openToken) { renderAll(); setStatus(savedText()); }
+  }
+}
+function switchKind(k) {
+  closePops(); if (k === kind && cur) return;
+  const list = pagesOf(k).filter(p => p !== cur);
+  openPage(list[0] || blankPage(k));
+}
+$("newPage").onclick = () => { closePops(); openPage(blankPage(kind)); };
+function renderList() {
+  const el = $("list"); el.textContent = "";
+  const list = pagesOf(kind);
+  if (!list.length) { const d = document.createElement("div"); d.className = "empty"; d.textContent = "No pages yet."; el.appendChild(d); }
+  for (const pg of list) {
+    const row = document.createElement("div"); row.className = "row"; if (pg === cur) row.setAttribute("aria-current", "true");
+    const open = document.createElement("button"); open.className = "open";
+    let th; if (/^data:image\/(jpeg|png);base64,/.test(pg.meta.thumb || "")) { th = document.createElement("img"); th.alt = ""; th.src = pg.meta.thumb; } else { th = document.createElement("span"); th.className = "ph"; th.style.background = pg.meta.tint; }
+    const tx = document.createElement("span"); tx.style.minWidth = "0";
+    const t = document.createElement("span"); t.className = "t"; t.textContent = pg.meta.title || "Untitled " + KINDS[pg.meta.kind].one;
+    const d = document.createElement("span"); d.className = "d"; d.textContent = pg.meta.updated ? new Date(pg.meta.updated).toLocaleDateString(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "Not saved yet";
+    tx.append(t, d); open.append(th, tx); open.onclick = () => { closePops(); if (pg !== cur) openPage(pg); };
+    const del = document.createElement("button"); del.className = "del"; del.setAttribute("aria-label", "Delete page"); del.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13"/></svg>';
+    del.onclick = () => { if (!del.classList.contains("sure")) { del.classList.add("sure"); del.textContent = "Delete?"; setTimeout(() => { if (del.isConnected) renderList(); }, 3000); return; } deletePage(pg); };
+    row.append(open, del); el.appendChild(row);
+  }
+}
+function deletePage(pg) {
+  book.delete(pg.meta.id); pg.dirty = false; pg.gone = true;
+  if (storage && pg.meta.updated) queue(() => storage.remove(pg)).catch(() => toast("Could not delete the saved copy."));
+  if (pg === cur) { const list = pagesOf(kind); openPage(list[0] || blankPage(kind)); } else renderList();
+}
+
+/* ---------- export + thumbnails ---------- */
+function contentBox(pg) {
+  let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const it of pg.items) { const bb = bbOf(it) || it._bb; if (!bb) continue; a = Math.min(a, bb[0]); b = Math.min(b, bb[1]); c = Math.max(c, bb[2]); d = Math.max(d, bb[3]); }
+  return c > a ? [a, b, c, d] : null;
+}
+function renderOut(pg, w, h, m) {
+  const ic = document.createElement("canvas"); ic.width = w; ic.height = h; const B = bundle(ic); B.m = m;
+  for (const it of pg.items) drawItem(B, it);
+  const out = document.createElement("canvas"); out.width = w; out.height = h; const ctx = out.getContext("2d");
+  drawPaper(ctx, w, h, m, pg.meta); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ic, 0, 0); return out;
+}
+function makeThumb(pg) {
+  try {
+    const w = 216, h = 156, bb = contentBox(pg); let m;
+    if (bb) { const s = Math.min((w - 16) / (bb[2] - bb[0]), (h - 16) / (bb[3] - bb[1]), 1.5); m = {s, x: (w - (bb[2] + bb[0]) * s) / 2, y: (h - (bb[3] + bb[1]) * s) / 2, d: 1}; } else m = {s: .3, x: 0, y: 0, d: 1};
+    return renderOut(pg, w, h, m).toDataURL("image/jpeg", .6);
+  } catch (e) { return ""; }
+}
+let downloads = null;
+$("btnExport").onclick = () => {
+  closeLabel(); const bb = cur.items && contentBox(cur); if (!bb) { toast("Nothing on this page to save yet."); return; }
+  const pad = 40, cw = bb[2] - bb[0] + pad * 2, ch = bb[3] - bb[1] + pad * 2, sc = Math.min(2, 4096 / Math.max(cw, ch));
+  const out = renderOut(cur, Math.round(cw * sc), Math.round(ch * sc), {s: sc, x: (pad - bb[0]) * sc, y: (pad - bb[1]) * sc, d: 1});
+  out.toBlob(async blob => {
+    if (!blob) { toast("Could not make the image."); return; }
+    const name = (cur.meta.title || "Untitled " + KINDS[kind].one).replace(/[^\w \-]+/g, "").trim() || "page";
+    try { await downloads.save({filename: name + ".png", data: blob}); } catch (e) { if (e && e.code !== "declined") toast(e && e.code === "host_unavailable" ? "This app cannot save files. Open the page in a browser to save it." : "The image could not be saved."); }
+  }, "image/png");
+};
+
+/* ---------- storage ---------- */
+const enc = new TextEncoder();
+function ser(it) {
+  if (it._j) return it._j;
+  const o = it.k === "s" ? {k: "s", t: it.t, c: it.c, s: it.s, o: it.o, p: it.p} : it.k === "h" ? {k: "h", h: it.h, c: it.c, s: it.s, a: it.a.map(v => Math.round(v * 10) / 10)} : {k: "l", x: Math.round(it.x), y: Math.round(it.y), tx: it.tx, f: it.f, z: it.z, c: it.c, st: it.st};
+  const j = JSON.stringify(o); it._n = it.k === "l" ? enc.encode(j).length : j.length; return it._j = j;
+}
+function chunkify(items) {
+  const out = []; let part = [], size = 2;
+  for (const it of items) { if (it === editing && !it.tx.trim()) continue; const j = ser(it); if (size + it._n + 1 > 150000 && part.length) { out.push("[" + part.join(",") + "]"); part = []; size = 2; } part.push(j); size += it._n + 1; }
+  out.push("[" + part.join(",") + "]"); return out;
+}
+function parseItems(chunks) {
+  const items = [];
+  for (const c of chunks) { let a; try { a = JSON.parse(c); } catch (e) { continue; } if (Array.isArray(a)) for (const it of a) if (it && (it.k === "s" && Array.isArray(it.p) || it.k === "h" && Array.isArray(it.a) || it.k === "l" && typeof it.tx === "string")) items.push(it); }
+  return items;
+}
+const metaDoc = m => ({kind: m.kind, title: m.title, paper: m.paper, tint: m.tint, updated: m.updated, n: m.n, thumb: m.thumb});
+function cleanMeta(id, d) {
+  const k = KINDS[d.kind] ? d.kind : "sketch";
+  return {id, kind: k, title: typeof d.title === "string" ? d.title.slice(0, 80) : "", paper: PAPERS[d.paper] ? d.paper : KINDS[k].paper, tint: /^#[0-9a-f]{6}$/i.test(d.tint) ? d.tint : KINDS[k].tint, updated: +d.updated || 0, n: Math.max(0, d.n | 0), thumb: typeof d.thumb === "string" ? d.thumb : ""};
+}
+function dbStore(pagesCol, inkCol) {
+  return {
+    label: "Saved",
+    async list() { const s = await pagesCol.get(); return s.docs.map(d => cleanMeta(d.id, d.data() || {})); },
+    async load(pg) {
+      const snaps = await Promise.all(Array.from({length: pg.meta.n}, (_, i) => inkCol.doc(pg.meta.id + "-" + i).get()));
+      const chunks = snaps.map(s => { const d = s.exists && s.data(); return d && typeof d.d === "string" ? d.d : "[]"; });
+      pg.saved = chunks.slice(); return parseItems(chunks);
+    },
+    async save(pg, chunks) {
+      for (let i = 0; i < chunks.length; i++) if (pg.saved[i] !== chunks[i]) { await inkCol.doc(pg.meta.id + "-" + i).set({p: pg.meta.id, i, d: chunks[i]}); pg.saved[i] = chunks[i]; }
+      for (let i = chunks.length; i < pg.saved.length; i++) await inkCol.doc(pg.meta.id + "-" + i).delete();
+      pg.saved.length = chunks.length; pg.meta.n = chunks.length;
+      await pagesCol.doc(pg.meta.id).set(metaDoc(pg.meta));
+    },
+    async remove(pg) { for (let i = 0; i < Math.max(pg.meta.n, pg.saved.length); i++) await inkCol.doc(pg.meta.id + "-" + i).delete(); await pagesCol.doc(pg.meta.id).delete(); }
+  };
+}
+function localStore() {
+  const metas = () => { try { return JSON.parse(localStorage.getItem("pb:meta") || "[]"); } catch (e) { return []; } };
+  return {
+    label: "Saved in this browser only",
+    async list() { return metas().map(m => cleanMeta(String(m.id), m)); },
+    async load(pg) { return parseItems([localStorage.getItem("pb:ink:" + pg.meta.id) || "[]"]); },
+    async save(pg, chunks) {
+      localStorage.setItem("pb:ink:" + pg.meta.id, "[" + chunks.map(c => c.slice(1, -1)).filter(Boolean).join(",") + "]");
+      pg.meta.n = 1; const all = metas().filter(m => m.id !== pg.meta.id); all.push({id: pg.meta.id, ...metaDoc(pg.meta)}); localStorage.setItem("pb:meta", JSON.stringify(all));
+    },
+    async remove(pg) { localStorage.removeItem("pb:ink:" + pg.meta.id); localStorage.setItem("pb:meta", JSON.stringify(metas().filter(m => m.id !== pg.meta.id))); }
+  };
+}
+let storage = null, chain = Promise.resolve(), saveT = 0, saveBad = "";
+const queue = fn => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+const savedText = () => storage ? storage.label : "Connecting…";
+function scheduleSave() { if (storage && !saveBad) setStatus("Saving…"); clearTimeout(saveT); saveT = setTimeout(flush, 1200); }
+function flush() {
+  clearTimeout(saveT); if (!storage) return;
+  for (const pg of book.values()) {
+    if (!pg.dirty || pg.items === null) continue;
+    if (!pg.items.length && !pg.meta.title && !pg.meta.updated) { pg.dirty = false; continue; }   // never store an untouched blank page
+    pg.dirty = false;
+    queue(async () => {
+      if (pg.gone) return;
+      const chunks = chunkify(pg.items); pg.meta.updated = Date.now(); pg.meta.thumb = makeThumb(pg);
+      try { await storage.save(pg, chunks); }
+      catch (e) { if (e && e.code === "unavailable") { await new Promise(r => setTimeout(r, 600 + Math.random() * 900)); await storage.save(pg, chunks); } else throw e; }
+    }).then(() => { saveBad = ""; if (![...book.values()].some(p => p.dirty)) setStatus(savedText()); if ($("drawer").classList.contains("open")) renderList(); },
+            e => { pg.dirty = true; const c = e && e.code; saveBad = c === "quota_exceeded" || (e && e.name === "QuotaExceededError") ? "Not saved: storage is full. Delete some pages." : c === "invalid_argument" ? "Not saved: you can view this book but not change it." : "Not saved yet. Will try again after your next stroke."; setStatus(saveBad, true); });
+  }
+}
+addEventListener("pagehide", flush);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+async function connect() {
+  let st = null;
+  const slow = setTimeout(() => { if (!storage) setStatus("Still reaching your saved pages. You can draw meanwhile."); }, 10000);
+  try {
+    if (window.claude && typeof claude.use === "function") {
+      claude.use("downloads").then(d => { downloads = d; $("btnExport").hidden = !d; }, () => {});
+      const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+      const uid = db && user ? await user.id() : null;
+      if (uid) { const root = db.doc("data/users/" + uid + "/book"); st = dbStore(root.collection("pages"), root.collection("ink")); }
+    }
+  } catch (e) {}
+  if (!st) st = localStore();
+  let metas = [], listed = true;
+  try { metas = await st.list(); } catch (e) { listed = false; }
+  clearTimeout(slow);
+  for (const m of metas) if (!book.has(m.id)) book.set(m.id, {meta: m, items: null, undo: [], redo: [], dirty: false, view: {...KINDS[m.kind].view}, saved: []});
+  storage = st; setStatus(listed ? savedText() : "Could not list saved pages. New pages still save.", !listed);
+  if (cur && cur.items && !cur.items.length && !cur.dirty && !cur.meta.updated) {
+    const recent = [...book.values()].filter(p => p.meta.updated).sort((a, b) => b.meta.updated - a.meta.updated)[0];
+    if (recent) { book.delete(cur.meta.id); openPage(recent); }
+  }
+  renderList(); flush();
+}
+
+/* ---------- boot ---------- */
+function snapshot() {
+  const s = {kind, view: {...view}};
+  if (cur) { s.id = cur.meta.id; if (cur.dirty && cur.items) s.draft = {meta: {...cur.meta, thumb: ""}, items: cur.items.map(it => JSON.parse(ser(it)))}; }
+  return s;
+}
+function start(d) {
+  d = d || {};
+  let pg = null;
+  if (d.draft && d.draft.meta && Array.isArray(d.draft.items)) {
+    const m = cleanMeta(String(d.draft.meta.id || newId()), d.draft.meta);
+    pg = {meta: m, items: parseItems([JSON.stringify(d.draft.items)]), undo: [], redo: [], dirty: true, view: d.view && d.view.s ? {...d.view} : {...KINDS[m.kind].view}, saved: []};
+    book.set(m.id, pg);
+  }
+  if (!pg) pg = blankPage(KINDS[d.kind] ? d.kind : "sketch");
+  syncFinger(); resize(); openPage(pg);
+  new ResizeObserver(resize).observe(stage);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (cur && cur.items) { for (const it of cur.items) if (it.k === "l") it._bb = null; renderInk(); } });
+  connect().then(() => { if (pg.dirty) scheduleSave(); });
+}
+const hot = window.claude && window.claude.hot;
+try { hot && hot.snapshot && hot.snapshot(snapshot); } catch (e) {}
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+</script>
+</body>
+</html>

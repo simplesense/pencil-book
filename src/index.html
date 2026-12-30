@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:">
+<title>Pencil Book</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar" id="galleryBar">
+  <div class="side"></div>
+  <nav class="kinds" role="tablist" aria-label="Kind of page">
+    <button role="tab" data-kind="sketch" aria-selected="true">Sketch</button>
+    <button role="tab" data-kind="doodle" aria-selected="false">Doodle</button>
+    <button role="tab" data-kind="note" aria-selected="false">Notes</button>
+  </nav>
+  <div class="side r"><button class="ib" id="btnPen" title="Test the pen">Test pen</button></div>
+</header>
+<header class="bar" id="pageBar" hidden>
+  <div class="side">
+    <button class="ib" id="back" title="Back to all pages (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="backText">Sketches</span></button>
+  </div>
+  <input id="title" type="text" autocomplete="off" spellcheck="false" aria-label="Page name" maxlength="80">
+  <div class="side r">
+    <button class="ib" id="undo" title="Undo (Ctrl+Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M8 5L3 10l5 5 M3 10h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="ib" id="redo" title="Redo (Ctrl+Shift+Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M16 5l5 5-5 5 M21 10H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <button class="ib" id="btnPaper" aria-expanded="false" title="Paper"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 10h16 M4 15h16"/></svg></button>
+    <button class="ib" id="btnExport" title="Save as a picture (Ctrl+E)"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11 M7 10l5 5 5-5 M5 20h14"/></svg></button>
+  </div>
+</header>
+
+<div id="wrap">
+  <main id="stage" inert>
+    <canvas id="paper"></canvas><canvas id="ink"></canvas><canvas id="live"></canvas>
+    <div id="pad" aria-label="Drawing area"></div>
+    <div id="ring" hidden></div>
+    <div class="pill" id="rail" role="toolbar" aria-label="Tools" aria-orientation="vertical"></div>
+    <div class="pill" id="dock">
+      <div class="colors" id="colors"><div class="sw" id="swatches" role="group" aria-label="Color"></div><input type="color" id="custom" aria-label="Any color" title="Any color"></div>
+      <div class="size"><div id="dot"><i></i></div><input type="range" id="size" step="0.5" aria-label="Size"></div>
+      <div class="chips" id="shapeKinds" role="group" aria-label="Shape" hidden></div>
+    </div>
+    <div class="pill" id="zoom">
+      <button id="zoomOut" title="Zoom out (Ctrl+-)"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="zoomText" title="Show the whole drawing (Ctrl+0)">100%</button>
+      <button id="zoomIn" title="Zoom in (Ctrl++)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14 M5 12h14"/></svg></button>
+    </div>
+    <div class="pill pop" id="paperPop" hidden>
+      <div class="chips" id="paperKinds" role="group" aria-label="Paper lines"></div>
+      <div class="sw" id="tints" role="group" aria-label="Paper color"></div>
+      <button class="btn warn" id="clearPage">Clear page</button>
+    </div>
+    <div class="pill pop" id="labelPop" hidden>
+      <textarea id="labelText" placeholder="Type your label" aria-label="Label text"></textarea>
+      <div class="chips" id="labelStyles" role="group" aria-label="Label style"></div>
+      <div class="chips" id="labelFonts" role="group" aria-label="Lettering"></div>
+      <div class="rowx"><button class="btn warn" id="labelDelete">Delete</button><button class="btn pri" id="labelDone">Done</button></div>
+    </div>
+  </main>
+  <section id="gallery"><div id="cards"></div></section>
+  <div id="toast" role="status" hidden><span></span><button hidden></button></div>
+</div>
+
+<dialog id="penTest" aria-labelledby="penH">
+  <h2 id="penH">Test pen</h2>
+  <div id="testPad"><span>Draw here, soft then hard</span><div id="testBar"></div></div>
+  <p id="testMsg" role="status"></p>
+  <div class="rowx"><button class="btn pri" id="testDone">Done</button></div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

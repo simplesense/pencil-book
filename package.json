@@ -1,0 +1,33 @@
+{
+  "name": "pencil-book",
+  "productName": "Pencil Book",
+  "version": "1.0.0",
+  "description": "Sketch, doodle and take notes with a pen",
+  "author": "Pencil Book",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win dir --x64 --publish never && makensis -V2 build/installer.nsi"
+  },
+  "build": {
+    "appId": "app.pencilbook.desktop",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.png"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "license": "MIT"
+}

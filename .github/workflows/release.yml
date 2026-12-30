@@ -1,0 +1,19 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: npm ci
+      - run: npm run dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/Pencil-Book-Setup.exe --prerelease --title "Pencil Book $GITHUB_REF_NAME" --notes "Windows installer. Not yet tested on a real Windows PC or drawing tablet, and not signed, so Windows may show a warning."
+        env:
+          GH_TOKEN: ${{ github.token }}
