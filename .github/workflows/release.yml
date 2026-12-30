@@ -1,7 +1,9 @@
 name: Release
 on:
+  release:
+    types: [published]   # builds the installer and attaches it to the release
   push:
-    tags: ["v*"]
+    branches: [main]     # checks that the installer still builds
 permissions:
   contents: write
 jobs:
@@ -14,6 +16,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y nsis
       - run: npm ci
       - run: npm run dist
-      - run: gh release create "$GITHUB_REF_NAME" dist/Pencil-Book-Setup.exe --prerelease --title "Pencil Book $GITHUB_REF_NAME" --notes "Windows installer. Not yet tested on a real Windows PC or drawing tablet, and not signed, so Windows may show a warning."
+      - if: github.event_name == 'release'
+        run: gh release upload "$GITHUB_REF_NAME" dist/Pencil-Book-Setup.exe --clobber
         env:
           GH_TOKEN: ${{ github.token }}
